@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Get group leaders using LearnDash Group ID.
+ * Step 2: Get group leaders using LearnDash Group ID.
  */
 function sva_ms_get_group_leaders( $group_id ) {
 
@@ -35,4 +35,47 @@ function sva_ms_get_group_leaders( $group_id ) {
 
     // Return the administrators.
     return $group_leaders;
+}
+
+/**
+ * Step 3: Get group leaders' details using Group ID.
+ */
+function sva_ms_get_group_leader_details( $group_id ) {
+
+    // Fetch group leaders. from step 2
+    $leaders = sva_ms_get_group_leaders( $group_id );
+
+    // Store leader details.
+    $leader_details = array();
+
+    // Check whether leaders exist.
+    if ( empty( $leaders ) ) {
+        return $leader_details;
+    }
+
+    // Loop through each group leader.
+    foreach ( $leaders as $leader ) {
+
+        // Get WordPress User ID.
+        $user_id = $leader->ID;
+
+        // Fetch complete user information.
+        $user = get_userdata( $user_id );
+
+        // Check whether user exists.
+        if ( ! $user ) {
+            continue;
+        }
+
+        // Store required information.
+        $leader_details[] = array(
+            'user_id'      => $user->ID,
+            'name'         => $user->display_name,
+            'email'        => $user->user_email,
+        );
+
+    }
+
+    // Return all group leader details.
+    return $leader_details;
 }
