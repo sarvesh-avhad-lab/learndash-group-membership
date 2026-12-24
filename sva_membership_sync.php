@@ -50,8 +50,19 @@ function sva_ms_init() {
         return;
     }
 
+    // Load Group Manager.
+    require_once SVA_MS_PLUGIN_DIR . 'includes/group-manager.php';
+
+	$group_id = 2007;
+
+	$group_leaders = sva_ms_get_group_leaders( $group_id );
+
+	echo '<pre>';
+
+	print_r( $group_leaders );
+
+	echo '</pre>';
+
 }
 
 add_action( 'plugins_loaded', 'sva_ms_init' );
-
-// Check Learndash, woocommerce plugins are  loaded or not 
