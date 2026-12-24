@@ -19,6 +19,39 @@ define( 'SVA_MS_PLUGIN_FILE', __FILE__ );
 define( 'SVA_MS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SVA_MS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
+/**
+ * Check required plugins.
+ */
+function sva_ms_check_dependencies() {
 
+    if ( ! class_exists( 'WooCommerce' ) ) {
+        add_action( 'admin_notices', function() {
+            ?>
+<div class="notice notice-error">
+	<p>
+		SVA Membership Sync requires WooCommerce.
+	</p>
+</div>
+<?php
+        } );
+
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * Initialize plugin.
+ */
+function sva_ms_init() {
+
+    if ( ! sva_ms_check_dependencies() ) {
+        return;
+    }
+
+}
+
+add_action( 'plugins_loaded', 'sva_ms_init' );
 
 // Check Learndash, woocommerce plugins are  loaded or not 
