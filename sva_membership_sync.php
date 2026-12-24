@@ -12,57 +12,27 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-//  Plugin constants
-
-define( 'SVA_MS_VERSION', '1.0.0' );
-define( 'SVA_MS_PLUGIN_FILE', __FILE__ );
-define( 'SVA_MS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
-define( 'SVA_MS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-
 /**
- * Check required plugins.
+ * Get group leaders using LearnDash Group ID.
  */
-function sva_ms_check_dependencies() {
+function sva_ms_get_group_leaders( $group_id ) {
 
-    if ( ! class_exists( 'WooCommerce' ) ) {
-        add_action( 'admin_notices', function() {
-            ?>
-<div class="notice notice-error">
-	<p>
-		SVA Membership Sync requires WooCommerce.
-	</p>
-</div>
-<?php
-        } );
+    // Make sure Group ID is a valid positive integer.
+    $group_id = absint( $group_id );
 
-        return false;
+    // Check whether a valid Group ID was provided.
+    if ( ! $group_id ) {
+        return array();
     }
 
-    return true;
-}
-
-/**
- * Initialize plugin.
- */
-function sva_ms_init() {
-
-    if ( ! sva_ms_check_dependencies() ) {
-        return;
+    // Check whether LearnDash function exists.
+    if ( ! function_exists( 'learndash_get_groups_administrators' ) ) {
+        return array();
     }
 
-    // Load Group Manager.
-    require_once SVA_MS_PLUGIN_DIR . 'includes/group-manager.php';
+    // Fetch group administrators.
+    $group_leaders = learndash_get_groups_administrators( $group_id );
 
-	$group_id = 2007;
-
-	$group_leaders = sva_ms_get_group_leaders( $group_id );
-
-	echo '<pre>';
-
-	print_r( $group_leaders );
-
-	echo '</pre>';
-
+    // Return the administrators.
+    return $group_leaders;
 }
-
-add_action( 'plugins_loaded', 'sva_ms_init' );
