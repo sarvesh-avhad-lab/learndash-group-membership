@@ -32,3 +32,27 @@ function sva_ms_get_group_leaders( $group_id ) {
     // Step 5: Return the administrators.
     return $group_leaders;
 }
+
+// fetch HR info
+
+function sva_ms_get_group_leader_details( $group_id ) {
+
+    // Fetch group leaders.
+    $group_leaders = sva_ms_get_group_leaders( $group_id );
+
+    $leaders_data = array();
+
+    // Loop through all group leaders.
+    foreach ( $group_leaders as $leader ) {
+
+        $leaders_data[] = array(
+
+            'user_id' => $leader->ID,
+            'name' => $leader->display_name,
+            'email' => $leader->user_email,
+
+        );
+    }
+
+    return $leaders_data;
+}
