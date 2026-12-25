@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Step 2: Get group leaders using LearnDash Group ID.
  */
-function sva_ms_get_group_leaders( $group_id ) {
+function sva_ms_get_group_leaders( $group_id ) { // to get group leader ids
 
     // Make sure Group ID is a valid positive integer.
     $group_id = absint( $group_id );
@@ -166,4 +166,29 @@ function sva_ms_get_user_memberships( $user_id ) {
 
     // Return the memberships.
     return $memberships;
+}
+
+
+/**
+ * Get the subscription ID associated with a membership.
+ */
+function sva_ms_get_membership_subscription_id( $membership ) {
+
+    // Validate the membership object.
+    if ( ! is_object( $membership ) ) {
+        return 0;
+    }
+
+    // Get the Membership ID.
+    $membership_id = $membership->get_id();
+
+    // Fetch the associated Subscription ID.
+    $subscription_id = get_post_meta(
+        $membership_id,
+        '_subscription_id',
+        true
+    );
+
+    // Return the Subscription ID as an integer.
+    return absint( $subscription_id );
 }
