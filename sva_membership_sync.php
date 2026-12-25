@@ -79,3 +79,67 @@ function sva_ms_get_group_leader_details( $group_id ) {
     // Return all group leader details.
     return $leader_details;
 }
+
+/**
+ *  Step 4: Get student IDs from a LearnDash group.
+ */
+function sva_ms_get_group_students( $group_id ) {
+
+    // Validate Group ID.
+    $group_id = absint( $group_id );
+
+    if ( ! $group_id ) {
+        return array();
+    }
+
+    // Check whether LearnDash function exists.
+    if ( ! function_exists( 'learndash_get_groups_user_ids' ) ) {
+        return array();
+    }
+
+    // Fetch group user IDs.
+    $student_ids = learndash_get_groups_user_ids( $group_id, true );
+
+    // Make sure the result is an array.
+    if ( ! is_array( $student_ids ) ) {
+        return array();
+    }
+
+    // Convert all IDs into integers.
+    $student_ids = array_map( 'intval', $student_ids );
+
+    return $student_ids;
+}
+
+/**
+ * Get student details from a LearnDash group.
+ */
+function sva_ms_get_group_student_details( $group_id ) {
+
+    // Fetch student IDs.
+    $student_ids = sva_ms_get_group_students( $group_id );
+
+    // Store student details.
+    $students = array();
+
+    // Loop through student IDs.
+    foreach ( $student_ids as $student_id ) {
+
+        // Fetch WordPress user information.
+        $user = get_userdata( $student_id );
+
+        // Skip if user does not exist.
+        if ( ! $user ) {
+            continue;
+        }
+
+        // Store student details.
+        $students[] = array(
+            'user_id' => $user->ID,
+            'name'    => $user->display_name,
+            'email'   => $user->user_email,
+        );
+    }
+
+    return $students;
+}
