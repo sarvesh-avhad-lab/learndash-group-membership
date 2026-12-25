@@ -143,3 +143,27 @@ function sva_ms_get_group_student_details( $group_id ) {
 
     return $students;
 }
+
+/**
+ * Step: 5 Get all WooCommerce Memberships belonging to a user.
+ */
+function sva_ms_get_user_memberships( $user_id ) {
+
+    // Validate User ID.
+    $user_id = absint( $user_id );
+
+    if ( ! $user_id ) {
+        return array();
+    }
+
+    // Check whether WooCommerce Memberships function exists.
+    if ( ! function_exists( 'wc_memberships_get_user_memberships' ) ) {
+        return array();
+    }
+
+    // Fetch all memberships belonging to the user.
+    $memberships = wc_memberships_get_user_memberships( $user_id );
+
+    // Return the memberships.
+    return $memberships;
+}
