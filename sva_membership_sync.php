@@ -170,7 +170,7 @@ function sva_ms_get_user_memberships( $user_id ) {
 
 
 /**
- * Get the subscription ID associated with a membership.
+ * Step 6:Get the subscription ID associated with a membership.
  */
 function sva_ms_get_membership_subscription_id( $membership ) {
 
@@ -192,3 +192,208 @@ function sva_ms_get_membership_subscription_id( $membership ) {
     // Return the Subscription ID as an integer.
     return absint( $subscription_id );
 }
+
+/**
+ * Step 7:  Get product details from a WooCommerce Subscription.
+ */
+function sva_ms_get_subscription_items( $subscription_id ) {
+
+    // Validate Subscription ID.
+    $subscription_id = absint( $subscription_id );
+
+    if ( ! $subscription_id ) {
+        return array();
+    }
+
+    // Check whether WooCommerce Subscriptions is available.
+    if ( ! function_exists( 'wcs_get_subscription' ) ) {
+        return array();
+    }
+
+    // Fetch the subscription object.
+    $subscription = wcs_get_subscription( $subscription_id );
+
+    // Check whether subscription exists.
+    if ( ! $subscription ) {
+        return array();
+    }
+
+    // Fetch all subscription items.
+    $items = $subscription->get_items();
+
+    // Store product details.
+    $subscription_items = array();
+
+    // Loop through subscription items.
+    foreach ( $items as $item ) {
+
+        // Get product and variation IDs.
+        $product_id   = $item->get_product_id();
+        $variation_id = $item->get_variation_id();
+
+        // Store item details.
+        $subscription_items[] = array(
+            'product_id'   => $product_id,
+            'variation_id' => $variation_id,
+            'product_name' => $item->get_name(),
+            'quantity'     => $item->get_quantity(),
+        );
+    }
+
+    return $subscription_items;
+}
+
+/**
+ * Get Membership Plan ID using Subscription Variation ID.
+ */
+function sva_ms_get_plan_id_from_variation( $variation_id ) {
+
+    // Validate Variation ID.
+    $variation_id = absint( $variation_id );
+
+    if ( ! $variation_id ) {
+        return 0;
+    }
+
+    // Map Subscription Variation IDs to Membership Plan IDs.
+    $membership_mapping = array(
+        1952 => 1851, // Premium
+    );
+
+    // Check whether the variation exists in our mapping.
+    if ( ! isset( $membership_mapping[ $variation_id ] ) ) {
+        return 0;
+    }
+
+    // Return the corresponding Membership Plan ID.
+    return $membership_mapping[ $variation_id ];
+}
+
+/**
+ * Get Membership Plan name using Plan ID.
+ */
+function sva_ms_get_membership_plan_name( $plan_id ) {
+
+    $plan_id = absint( $plan_id );
+
+    if ( ! $plan_id ) {
+        return '';
+    }
+
+    if ( ! function_exists( 'wc_memberships_get_membership_plan' ) ) {
+        return '';
+    }
+
+    // Fetch Membership Plan object.
+    $plan = wc_memberships_get_membership_plan( $plan_id );
+
+    if ( ! $plan ) {
+        return '';
+    }
+
+    // Return Membership Plan name.
+    return $plan->get_name();
+}
+
+/**
+ * Temporary test: verify Variation to Membership Plan mapping.
+ */
+function sva_ms_test_user_memberships() {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    // HR User ID.
+    $user_id = 33;
+
+    // Fetch HR memberships.
+    $memberships = sva_ms_get_user_memberships( $user_id );
+
+    echo '<div class="notice notice-info">';
+    echo '<h3>Variation to Membership Plan Mapping Test</h3>';
+
+    if ( empty( $memberships ) ) {
+
+        echo '<p>No memberships found.</p>';
+
+    } else {
+
+        foreach ( $memberships as $membership ) {
+
+            // Get actual Membership Plan ID.
+            $actual_plan_id = $membership->get_plan_id();
+
+            // Get Subscription ID.
+            $subscription_id =
+                sva_ms_get_membership_subscription_id( $membership );
+
+            // Get actual Membership Plan name.
+            $actual_plan_name =
+                sva_ms_get_membership_plan_name( $actual_plan_id );
+
+            echo '<hr>';
+
+            echo '<p>Membership ID: '
+                . esc_html( $membership->get_id() ) . '</p>';
+
+            echo '<p>Actual Membership Plan ID: '
+                . esc_html( $actual_plan_id ) . '</p>';
+
+            echo '<p>Actual Membership Plan Name: '
+                . esc_html( $actual_plan_name ) . '</p>';
+
+            if ( ! $subscription_id ) {
+                echo '<p>No associated subscription.</p>';
+                continue;
+            }
+
+            // Fetch subscription products.
+            $items = sva_ms_get_subscription_items( $subscription_id );
+
+            foreach ( $items as $item ) {
+
+                // Get Variation ID.
+                $variation_id = $item['variation_id'];
+
+                // Map Variation ID to Membership Plan ID.
+                $mapped_plan_id =
+                    sva_ms_get_plan_id_from_variation( $variation_id );
+
+                echo '<hr>';
+
+                echo '<p>Product Name: '
+                    . esc_html( $item['product_name'] ) . '</p>';
+
+                echo '<p>Variation ID: '
+                    . esc_html( $variation_id ) . '</p>';
+
+                echo '<p>Mapped Membership Plan ID: '
+                    . esc_html( $mapped_plan_id ) . '</p>';
+
+                if ( $mapped_plan_id ) {
+
+                    $mapped_plan_name =
+                        sva_ms_get_membership_plan_name( $mapped_plan_id );
+
+                    echo '<p>Mapped Membership Plan Name: '
+                        . esc_html( $mapped_plan_name ) . '</p>';
+
+                    if ( $mapped_plan_id === $actual_plan_id ) {
+                        echo '<p><strong>Mapping verified successfully!</strong></p>';
+                    } else {
+                        echo '<p><strong>Mapping mismatch!</strong></p>';
+                    }
+
+                } else {
+
+                    echo '<p>Variation is not mapped yet.</p>';
+                }
+            }
+        }
+    }
+
+    echo '</div>';
+}
+
+add_action( 'admin_notices', 'sva_ms_test_user_memberships' );
