@@ -311,7 +311,45 @@ function sva_ms_handle_group_student_added( $user_id, $group_id ) {
     if ( ! $user_id || ! $group_id ) {
         return;
     }
+
+    // Step 12 A: Store the received information temporarily.
+    set_transient(
+        'sva_ms_hook_test',
+        array(
+            'user_id'  => $user_id,
+            'group_id' => $group_id,
+            'time'     => current_time( 'mysql' ),
+        ),
+        5 * MINUTE_IN_SECONDS
+    );
 }
+
+
+/**
+ * Display enrollment hook test result.
+ */
+function sva_ms_display_hook_test_result() {
+
+    $result = get_transient( 'sva_ms_hook_test' );
+
+    if ( ! $result ) {
+        return;
+    }
+
+    echo '<div class="notice notice-success">';
+    echo '<p><strong>LearnDash Hook Triggered Successfully!</strong></p>';
+    echo '<p>Student ID: ' . esc_html( $result['user_id'] ) . '</p>';
+    echo '<p>Group ID: ' . esc_html( $result['group_id'] ) . '</p>';
+    echo '<p>Time: ' . esc_html( $result['time'] ) . '</p>';
+    echo '</div>';
+
+    delete_transient( 'sva_ms_hook_test' );
+}
+
+add_action(
+    'admin_notices',
+    'sva_ms_display_hook_test_result'
+);
 
 /**
  * Register the LearnDash group enrollment hook.
@@ -630,3 +668,43 @@ function sva_ms_find_existing_membership( $user_id, $plan_id ) {
 
     return $membership;
 }
+
+/**
+ * Step 12B: Test Group Administrator Details.
+ */
+function sva_ms_test_group_administrators() {
+
+    // Group ID we want to test.
+    $group_id = 2007;
+
+    // Fetch administrator details.
+    $administrators = sva_ms_get_group_leader_details( $group_id );
+
+    echo '<div class="notice notice-info">';
+    echo '<h3>Group Administrator Test</h3>';
+
+    // Check whether administrators exist.
+    if ( empty( $administrators ) ) {
+
+        echo '<p>No group administrators found.</p>';
+
+    } else {
+
+        // Display every administrator.
+        foreach ( $administrators as $administrator ) {
+
+            echo '<p>';
+            echo 'User ID: ' . esc_html( $administrator['user_id'] ) . '<br>';
+            echo 'Name: ' . esc_html( $administrator['name'] ) . '<br>';
+            echo 'Email: ' . esc_html( $administrator['email'] );
+            echo '</p>';
+        }
+    }
+
+    echo '</div>';
+}
+
+add_action(
+    'admin_notices',
+    'sva_ms_test_group_administrators'
+);
