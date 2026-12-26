@@ -296,104 +296,82 @@ function sva_ms_get_membership_plan_name( $plan_id ) {
 }
 
 /**
- * Temporary test: verify Variation to Membership Plan mapping.
+ * Phase 3 : Membership Assignment.
  */
-function sva_ms_test_user_memberships() {
 
-    if ( ! current_user_can( 'manage_options' ) ) {
+/**
+ * Handle a student being added to a LearnDash group.
+ */
+function sva_ms_handle_group_student_added( $user_id, $group_id ) {
+
+    // Validate User ID and Group ID.
+    $user_id  = absint( $user_id );
+    $group_id = absint( $group_id );
+
+    if ( ! $user_id || ! $group_id ) {
         return;
     }
-
-    // HR User ID.
-    $user_id = 33;
-
-    // Fetch HR memberships.
-    $memberships = sva_ms_get_user_memberships( $user_id );
-
-    echo '<div class="notice notice-info">';
-    echo '<h3>Variation to Membership Plan Mapping Test</h3>';
-
-    if ( empty( $memberships ) ) {
-
-        echo '<p>No memberships found.</p>';
-
-    } else {
-
-        foreach ( $memberships as $membership ) {
-
-            // Get actual Membership Plan ID.
-            $actual_plan_id = $membership->get_plan_id();
-
-            // Get Subscription ID.
-            $subscription_id =
-                sva_ms_get_membership_subscription_id( $membership );
-
-            // Get actual Membership Plan name.
-            $actual_plan_name =
-                sva_ms_get_membership_plan_name( $actual_plan_id );
-
-            echo '<hr>';
-
-            echo '<p>Membership ID: '
-                . esc_html( $membership->get_id() ) . '</p>';
-
-            echo '<p>Actual Membership Plan ID: '
-                . esc_html( $actual_plan_id ) . '</p>';
-
-            echo '<p>Actual Membership Plan Name: '
-                . esc_html( $actual_plan_name ) . '</p>';
-
-            if ( ! $subscription_id ) {
-                echo '<p>No associated subscription.</p>';
-                continue;
-            }
-
-            // Fetch subscription products.
-            $items = sva_ms_get_subscription_items( $subscription_id );
-
-            foreach ( $items as $item ) {
-
-                // Get Variation ID.
-                $variation_id = $item['variation_id'];
-
-                // Map Variation ID to Membership Plan ID.
-                $mapped_plan_id =
-                    sva_ms_get_plan_id_from_variation( $variation_id );
-
-                echo '<hr>';
-
-                echo '<p>Product Name: '
-                    . esc_html( $item['product_name'] ) . '</p>';
-
-                echo '<p>Variation ID: '
-                    . esc_html( $variation_id ) . '</p>';
-
-                echo '<p>Mapped Membership Plan ID: '
-                    . esc_html( $mapped_plan_id ) . '</p>';
-
-                if ( $mapped_plan_id ) {
-
-                    $mapped_plan_name =
-                        sva_ms_get_membership_plan_name( $mapped_plan_id );
-
-                    echo '<p>Mapped Membership Plan Name: '
-                        . esc_html( $mapped_plan_name ) . '</p>';
-
-                    if ( $mapped_plan_id === $actual_plan_id ) {
-                        echo '<p><strong>Mapping verified successfully!</strong></p>';
-                    } else {
-                        echo '<p><strong>Mapping mismatch!</strong></p>';
-                    }
-
-                } else {
-
-                    echo '<p>Variation is not mapped yet.</p>';
-                }
-            }
-        }
-    }
-
-    echo '</div>';
 }
 
-add_action( 'admin_notices', 'sva_ms_test_user_memberships' );
+/**
+ * Register the LearnDash group enrollment hook.
+ */
+add_action(
+    'ld_added_group_access',
+    'sva_ms_handle_group_student_added',
+    10,
+    2
+);
+
+/**
+ * Create a WooCommerce Membership for a student.
+ */
+function sva_ms_create_student_membership( $user_id, $plan_id ) {
+
+    // Validate User ID and Membership Plan ID.
+    $user_id = absint( $user_id );
+    $plan_id = absint( $plan_id );
+
+    if ( ! $user_id || ! $plan_id ) {
+        return new WP_Error(
+            'invalid_data',
+            'Invalid User ID or Membership Plan ID.'
+        );
+    }
+
+    // Check whether WooCommerce Memberships is available.
+    if ( ! function_exists( 'wc_memberships_create_user_membership' ) ) {
+        return new WP_Error(
+            'memberships_unavailable',
+            'WooCommerce Memberships is not available.'
+        );
+    }
+
+    // Check whether the student already has this membership.
+    $existing_membership = wc_memberships_get_user_membership(
+        $user_id,
+        $plan_id
+    );
+
+    if ( $existing_membership ) {
+        return new WP_Error(
+            'membership_exists',
+            'Student already has a membership for this plan.'
+        );
+    }
+
+    // Prepare membership creation arguments.
+    $args = array(
+        'user_id' => $user_id,
+        'plan_id' => $plan_id,
+    );
+
+    // Create the membership.
+    $membership = wc_memberships_create_user_membership(
+        $args,
+        'create'
+    );
+
+    // Return the result.
+    return $membership;
+}
