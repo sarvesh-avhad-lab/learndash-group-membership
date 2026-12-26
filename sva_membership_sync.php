@@ -302,9 +302,16 @@ function sva_ms_get_membership_plan_name( $plan_id ) {
 /**
  *  Step 9;  Handle a student being added to a LearnDash group.
  */
+/**
+ * Step 12J: Automatically assign membership
+ * when a student joins a LearnDash group.
+ */
 function sva_ms_handle_group_student_added( $user_id, $group_id ) {
 
-    // Validate User ID and Group ID.
+    // -----------------------------------------
+    // STEP 1: Validate Student ID and Group ID.
+    // -----------------------------------------
+
     $user_id  = absint( $user_id );
     $group_id = absint( $group_id );
 
@@ -312,44 +319,102 @@ function sva_ms_handle_group_student_added( $user_id, $group_id ) {
         return;
     }
 
-    // Step 12 A: Store the received information temporarily.
-    set_transient(
-        'sva_ms_hook_test',
-        array(
-            'user_id'  => $user_id,
-            'group_id' => $group_id,
-            'time'     => current_time( 'mysql' ),
-        ),
-        5 * MINUTE_IN_SECONDS
-    );
-}
 
+    // -----------------------------------------
+    // STEP 2: Get Group Subscription Details.
+    // -----------------------------------------
 
-/**
- * Display enrollment hook test result.
- */
-function sva_ms_display_hook_test_result() {
+    $subscription_details = sva_ms_get_group_subscription_details( $group_id );
 
-    $result = get_transient( 'sva_ms_hook_test' );
+    if ( is_wp_error( $subscription_details ) ) {
 
-    if ( ! $result ) {
+        error_log(
+            'SVA Membership Sync: ' .
+            $subscription_details->get_error_message()
+        );
+
         return;
     }
 
-    echo '<div class="notice notice-success">';
-    echo '<p><strong>LearnDash Hook Triggered Successfully!</strong></p>';
-    echo '<p>Student ID: ' . esc_html( $result['user_id'] ) . '</p>';
-    echo '<p>Group ID: ' . esc_html( $result['group_id'] ) . '</p>';
-    echo '<p>Time: ' . esc_html( $result['time'] ) . '</p>';
-    echo '</div>';
 
-    delete_transient( 'sva_ms_hook_test' );
+    // -----------------------------------------
+    // STEP 3: Get Membership Plan ID.
+    // -----------------------------------------
+
+    $plan_id = absint( $subscription_details['plan_id'] );
+
+    $subscription_id = absint( $subscription_details['subscription_id'] );
+
+    if ( ! $plan_id || ! $subscription_id ) {
+        return;
+    }
+
+
+    // -----------------------------------------
+    // STEP 4: Find or Create Student Membership.
+    // -----------------------------------------
+
+    $result = sva_ms_get_or_create_student_membership(
+        $user_id,
+        $plan_id
+    );
+
+    if ( is_wp_error( $result ) ) {
+
+        error_log(
+            'SVA Membership Sync: ' .
+            $result->get_error_message()
+        );
+
+        return;
+    }
+
+
+    // -----------------------------------------
+    // STEP 5: Get Membership Object.
+    // -----------------------------------------
+
+    $membership = $result['membership'];
+
+    $action = $result['action'];
+
+    $created_by_plugin = ( 'created' === $action );
+
+
+    // -----------------------------------------
+    // STEP 6: Save Group Entitlement Metadata.
+    // -----------------------------------------
+
+    $saved = sva_ms_save_membership_metadata(
+        $membership,
+        $group_id,
+        $subscription_id,
+        $plan_id,
+        $created_by_plugin
+    );
+
+    if ( ! $saved ) {
+
+        error_log(
+            'SVA Membership Sync: Failed to save membership metadata for User ID ' .
+            $user_id
+        );
+
+        return;
+    }
+
+
+    // -----------------------------------------
+    // STEP 7: Log Successful Assignment.
+    // -----------------------------------------
+
+    error_log(
+        'SVA Membership Sync: Membership ' . $action .
+        ' successfully for User ID ' . $user_id .
+        ', Group ID ' . $group_id .
+        ', Plan ID ' . $plan_id
+    );
 }
-
-add_action(
-    'admin_notices',
-    'sva_ms_display_hook_test_result'
-);
 
 /**
  * Register the LearnDash group enrollment hook.
@@ -670,41 +735,145 @@ function sva_ms_find_existing_membership( $user_id, $plan_id ) {
 }
 
 /**
- * Step 12B: Test Group Administrator Details.
+ * Step 12H: Get HR subscription and membership plan details.
  */
-function sva_ms_test_group_administrators() {
+function sva_ms_get_hr_subscription_details( $hr_user_id ) {
 
-    // Group ID we want to test.
-    $group_id = 2007;
+    // Validate HR User ID.
+    $hr_user_id = absint( $hr_user_id );
 
-    // Fetch administrator details.
-    $administrators = sva_ms_get_group_leader_details( $group_id );
+    if ( ! $hr_user_id ) {
+        return array();
+    }
 
-    echo '<div class="notice notice-info">';
-    echo '<h3>Group Administrator Test</h3>';
+	if ( ! function_exists( 'wcs_get_subscription' ) ) {
+		return array();
+	}
 
-    // Check whether administrators exist.
-    if ( empty( $administrators ) ) {
+    // Fetch all memberships belonging to HR.
+    $memberships = sva_ms_get_user_memberships( $hr_user_id );
 
-        echo '<p>No group administrators found.</p>';
+    $subscription_details = array();
 
-    } else {
+    // Loop through HR memberships.
+    foreach ( $memberships as $membership ) {
 
-        // Display every administrator.
-        foreach ( $administrators as $administrator ) {
+        // Get Membership ID and status.
+        $membership_id = $membership->get_id();
+        $membership_status = $membership->get_status();
 
-            echo '<p>';
-            echo 'User ID: ' . esc_html( $administrator['user_id'] ) . '<br>';
-            echo 'Name: ' . esc_html( $administrator['name'] ) . '<br>';
-            echo 'Email: ' . esc_html( $administrator['email'] );
-            echo '</p>';
+        // Get associated Subscription ID.
+        $subscription_id = sva_ms_get_membership_subscription_id( $membership );
+
+        if ( ! $subscription_id ) {
+            continue;
+        }
+
+        // Fetch Subscription object.
+        $subscription = wcs_get_subscription( $subscription_id );
+
+        if ( ! $subscription ) {
+            continue;
+        }
+
+        // Get Subscription status.
+        $subscription_status = $subscription->get_status();
+
+        // Fetch subscription products.
+        $items = sva_ms_get_subscription_items( $subscription_id );
+
+        // Loop through subscription products.
+        foreach ( $items as $item ) {
+
+            // Get Membership Plan ID from Variation ID.
+            $plan_id = sva_ms_get_plan_id_from_variation(
+                $item['variation_id']
+            );
+
+            if ( ! $plan_id ) {
+                continue;
+            }
+
+            // Get Membership Plan Name.
+            $plan_name = sva_ms_get_membership_plan_name( $plan_id );
+
+            // Store all relevant information.
+            $subscription_details[] = array(
+
+                'hr_user_id'         => $hr_user_id,
+
+                'membership_id'      => $membership_id,
+                'membership_status'  => $membership_status,
+
+                'subscription_id'    => $subscription_id,
+                'subscription_status' => $subscription_status,
+
+                'product_id'         => $item['product_id'],
+                'product_name'       => $item['product_name'],
+                'variation_id'       => $item['variation_id'],
+                'quantity'           => $item['quantity'],
+
+                'plan_id'            => $plan_id,
+                'plan_name'          => $plan_name,
+            );
         }
     }
 
-    echo '</div>';
+    return $subscription_details;
 }
 
-add_action(
-    'admin_notices',
-    'sva_ms_test_group_administrators'
-);
+/**
+ * Step 12I: Get valid subscription details for a LearnDash group.
+ */
+function sva_ms_get_group_subscription_details( $group_id ) {
+
+    // Validate Group ID.
+    $group_id = absint( $group_id );
+
+    if ( ! $group_id ) {
+        return new WP_Error(
+            'invalid_group',
+            'Invalid Group ID.'
+        );
+    }
+
+    // Fetch group administrators.
+    $administrators = sva_ms_get_group_leader_details( $group_id );
+
+    // We currently expect exactly one administrator.
+    if ( count( $administrators ) !== 1 ) {
+        return new WP_Error(
+            'invalid_group_administrator',
+            'Expected exactly one group administrator.'
+        );
+    }
+
+    // Get HR User ID.
+    $hr_user_id = absint( $administrators[0]['user_id'] );
+
+    // Fetch HR subscription details.
+    $subscriptions = sva_ms_get_hr_subscription_details( $hr_user_id );
+
+    if ( empty( $subscriptions ) ) {
+        return new WP_Error(
+            'no_subscription',
+            'No subscription details found for the group administrator.'
+        );
+    }
+
+    // Find a subscription with active membership and subscription statuses.
+    foreach ( $subscriptions as $subscription ) {
+
+        if (
+            'active' === $subscription['membership_status'] &&
+            'active' === $subscription['subscription_status']
+        ) {
+            return $subscription;
+        }
+    }
+
+    return new WP_Error(
+        'no_active_subscription',
+        'No active membership and subscription combination found.'
+    );
+}
