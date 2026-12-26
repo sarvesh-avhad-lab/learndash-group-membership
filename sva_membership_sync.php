@@ -326,9 +326,12 @@ add_action(
 /**
  * Step 10:  Create a WooCommerce Membership for a student.
  */
-function sva_ms_create_student_membership( $user_id, $plan_id ) {
+/**
+ * Get an existing membership or create a new one.
+ */
+function sva_ms_get_or_create_student_membership( $user_id, $plan_id ) {
 
-    // Validate User ID and Membership Plan ID.
+    // Validate IDs.
     $user_id = absint( $user_id );
     $plan_id = absint( $plan_id );
 
@@ -339,41 +342,70 @@ function sva_ms_create_student_membership( $user_id, $plan_id ) {
         );
     }
 
-    // Check whether WooCommerce Memberships is available.
-    if ( ! function_exists( 'wc_memberships_create_user_membership' ) ) {
+    // Check required WooCommerce Memberships functions.
+    if (
+        ! function_exists( 'wc_memberships_get_user_membership' ) ||
+        ! function_exists( 'wc_memberships_is_user_active_member' ) ||
+        ! function_exists( 'wc_memberships_create_user_membership' )
+    ) {
         return new WP_Error(
             'memberships_unavailable',
-            'WooCommerce Memberships is not available.'
+            'WooCommerce Memberships is unavailable.'
         );
     }
 
-    // Check whether the student already has this membership.
+    // Find an existing membership for this user and plan.
     $existing_membership = wc_memberships_get_user_membership(
         $user_id,
         $plan_id
     );
 
+    // If a membership record exists, inspect it.
     if ( $existing_membership ) {
+
+        // Check whether the student currently has active access.
+        $is_active = wc_memberships_is_user_active_member(
+            $user_id,
+            $plan_id
+        );
+
+        if ( $is_active ) {
+
+            return array(
+                'action'     => 'reused',
+                'membership' => $existing_membership,
+            );
+        }
+
+        // An existing but inactive membership needs reconciliation.
         return new WP_Error(
-            'membership_exists',
-            'Student already has a membership for this plan.'
+            'inactive_membership',
+            'An existing inactive membership requires entitlement reconciliation.'
         );
     }
 
-    // Prepare membership creation arguments.
+    // No existing membership: prepare creation arguments.
     $args = array(
         'user_id' => $user_id,
         'plan_id' => $plan_id,
     );
 
-    // Create the membership.
+    // Create a new membership.
     $membership = wc_memberships_create_user_membership(
         $args,
         'create'
     );
 
-    // Return the result.
-    return $membership;
+    // Check whether creation failed.
+    if ( is_wp_error( $membership ) ) {
+        return $membership;
+    }
+
+    // Return the newly created membership.
+    return array(
+        'action'     => 'created',
+        'membership' => $membership,
+    );
 }
 
 /**
