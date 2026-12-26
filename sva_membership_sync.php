@@ -375,3 +375,41 @@ function sva_ms_create_student_membership( $user_id, $plan_id ) {
     // Return the result.
     return $membership;
 }
+
+/**
+ * Get detailed information about a user's memberships.
+ */
+function sva_ms_get_user_membership_details( $user_id ) {
+
+    // Fetch all memberships belonging to the user.
+    $memberships = sva_ms_get_user_memberships( $user_id );
+
+    // Store membership details.
+    $membership_details = array();
+
+    // Loop through membership objects.
+    foreach ( $memberships as $membership ) {
+
+        // Get Membership Plan ID.
+        $plan_id = $membership->get_plan_id();
+
+        // Get Membership Plan Name.
+        $plan_name = sva_ms_get_membership_plan_name( $plan_id );
+
+        // Get membership expiry date.
+        $end_date = $membership->get_end_date( 'Y-m-d H:i:s' );
+
+        // Store membership information.
+        $membership_details[] = array(
+            'membership_id' => $membership->get_id(),
+            'user_id'       => $membership->get_user_id(),
+            'plan_id'       => $plan_id,
+            'plan_name'     => $plan_name,
+            'status'        => $membership->get_status(),
+            'start_date'    => $membership->get_start_date( 'Y-m-d H:i:s' ),
+            'end_date'      => $end_date,
+        );
+    }
+
+    return $membership_details;
+}
