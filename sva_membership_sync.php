@@ -613,6 +613,9 @@ function sva_ms_add_group_entitlement(
 /**
  * Mark a membership as created by our plugin.
  */
+/**
+ * Mark a membership as created by our plugin.
+ */
 function sva_ms_mark_membership_created_by_plugin( $membership ) {
 
     // Validate membership object.
@@ -634,7 +637,14 @@ function sva_ms_mark_membership_created_by_plugin( $membership ) {
         'yes'
     );
 
-    return true;
+    // Verify that metadata was actually saved.
+    $saved_value = get_post_meta(
+        $membership_id,
+        '_gms_created_by_plugin',
+        true
+    );
+
+    return ( 'yes' === $saved_value );
 }
 
 /**
@@ -677,8 +687,12 @@ function sva_ms_save_membership_metadata(
     // Mark only memberships actually created by our plugin.
     if ( $created_by_plugin ) {
 
-        sva_ms_mark_membership_created_by_plugin( $membership );
-    }
+		$marked = sva_ms_mark_membership_created_by_plugin( $membership );
+
+		if ( ! $marked ) {
+			return false;
+		}
+	}
 
     return true;
 }
