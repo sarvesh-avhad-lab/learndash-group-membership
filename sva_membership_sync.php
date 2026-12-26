@@ -468,3 +468,54 @@ function sva_ms_add_group_entitlement(
         $entitlements
     );
 }
+
+/**
+ *  Step 10 B part 2: Get all group entitlements belonging to a student.
+ */
+function sva_ms_get_group_entitlements( $user_id ) {
+
+    $user_id = absint( $user_id );
+
+    if ( ! $user_id ) {
+        return array();
+    }
+
+    $entitlements = get_user_meta(
+        $user_id,
+        '_gms_granted_by_groups',
+        true
+    );
+
+    if ( ! is_array( $entitlements ) ) {
+        return array();
+    }
+
+    return $entitlements;
+}
+
+/**
+ * Step 10 C: Find an existing membership for a user and plan.
+ */
+function sva_ms_find_existing_membership( $user_id, $plan_id ) {
+
+    // Validate IDs.
+    $user_id = absint( $user_id );
+    $plan_id = absint( $plan_id );
+
+    if ( ! $user_id || ! $plan_id ) {
+        return false;
+    }
+
+    // Check whether WooCommerce Memberships is available.
+    if ( ! function_exists( 'wc_memberships_get_user_membership' ) ) {
+        return false;
+    }
+
+    // Find the user's membership for this plan.
+    $membership = wc_memberships_get_user_membership(
+        $user_id,
+        $plan_id
+    );
+
+    return $membership;
+}
