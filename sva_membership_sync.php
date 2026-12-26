@@ -453,52 +453,131 @@ function sva_ms_add_group_entitlement(
     $user_id,
     $group_id,
     $subscription_id,
-    $plan_id
+    $plan_id,
+    $membership_id
 ) {
 
-    // Validate all IDs.
-    $user_id         = absint( $user_id );
-    $group_id        = absint( $group_id );
+    // Validate IDs.
+    $user_id       = absint( $user_id );
+    $group_id      = absint( $group_id );
     $subscription_id = absint( $subscription_id );
-    $plan_id         = absint( $plan_id );
+    $plan_id       = absint( $plan_id );
+    $membership_id = absint( $membership_id );
 
     if (
         ! $user_id ||
         ! $group_id ||
         ! $subscription_id ||
-        ! $plan_id
+        ! $plan_id ||
+        ! $membership_id
     ) {
         return false;
     }
 
-    // Fetch existing group entitlements.
+    // Fetch existing entitlements.
     $entitlements = get_user_meta(
         $user_id,
         '_gms_granted_by_groups',
         true
     );
 
-    // Ensure we have an array.
     if ( ! is_array( $entitlements ) ) {
         $entitlements = array();
     }
 
-    // Create a unique entitlement key.
+    // Generate a unique entitlement key.
     $entitlement_key = $group_id . ':' . $subscription_id . ':' . $plan_id;
 
-    // Add or update this entitlement.
+    // Add or update the entitlement.
     $entitlements[ $entitlement_key ] = array(
         'group_id'        => $group_id,
         'subscription_id' => $subscription_id,
         'plan_id'         => $plan_id,
+        'membership_id'   => $membership_id,
+        'granted_at'      => current_time( 'mysql' ),
     );
 
-    // Save the updated entitlements.
-    return update_user_meta(
+    // Save entitlements.
+    update_user_meta(
         $user_id,
         '_gms_granted_by_groups',
         $entitlements
     );
+
+    return true;
+}
+
+/**
+ * Mark a membership as created by our plugin.
+ */
+function sva_ms_mark_membership_created_by_plugin( $membership ) {
+
+    // Validate membership object.
+    if ( ! is_object( $membership ) ) {
+        return false;
+    }
+
+    // Get Membership ID.
+    $membership_id = $membership->get_id();
+
+    if ( ! $membership_id ) {
+        return false;
+    }
+
+    // Save custom metadata.
+    update_post_meta(
+        $membership_id,
+        '_gms_created_by_plugin',
+        'yes'
+    );
+
+    return true;
+}
+
+/**
+ * Save group and membership metadata.
+ */
+function sva_ms_save_membership_metadata(
+    $membership,
+    $group_id,
+    $subscription_id,
+    $plan_id,
+    $created_by_plugin = false
+) {
+
+    // Validate membership object.
+    if ( ! is_object( $membership ) ) {
+        return false;
+    }
+
+    // Get Membership and User IDs.
+    $membership_id = $membership->get_id();
+    $user_id       = $membership->get_user_id();
+
+    if ( ! $membership_id || ! $user_id ) {
+        return false;
+    }
+
+    // Save group entitlement.
+    $saved = sva_ms_add_group_entitlement(
+        $user_id,
+        $group_id,
+        $subscription_id,
+        $plan_id,
+        $membership_id
+    );
+
+    if ( ! $saved ) {
+        return false;
+    }
+
+    // Mark only memberships actually created by our plugin.
+    if ( $created_by_plugin ) {
+
+        sva_ms_mark_membership_created_by_plugin( $membership );
+    }
+
+    return true;
 }
 
 /**
