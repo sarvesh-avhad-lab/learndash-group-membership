@@ -300,7 +300,7 @@ function sva_ms_get_membership_plan_name( $plan_id ) {
  */
 
 /**
- * Handle a student being added to a LearnDash group.
+ *  Step 9;  Handle a student being added to a LearnDash group.
  */
 function sva_ms_handle_group_student_added( $user_id, $group_id ) {
 
@@ -324,7 +324,7 @@ add_action(
 );
 
 /**
- * Create a WooCommerce Membership for a student.
+ * Step 10:  Create a WooCommerce Membership for a student.
  */
 function sva_ms_create_student_membership( $user_id, $plan_id ) {
 
@@ -377,7 +377,7 @@ function sva_ms_create_student_membership( $user_id, $plan_id ) {
 }
 
 /**
- * Get detailed information about a user's memberships.
+ * Step 10 A:  Get detailed information about a user's memberships.
  */
 function sva_ms_get_user_membership_details( $user_id ) {
 
@@ -412,4 +412,59 @@ function sva_ms_get_user_membership_details( $user_id ) {
     }
 
     return $membership_details;
+}
+
+/**
+ * Step 10B: Add a group entitlement for a student.
+ */
+function sva_ms_add_group_entitlement(
+    $user_id,
+    $group_id,
+    $subscription_id,
+    $plan_id
+) {
+
+    // Validate all IDs.
+    $user_id         = absint( $user_id );
+    $group_id        = absint( $group_id );
+    $subscription_id = absint( $subscription_id );
+    $plan_id         = absint( $plan_id );
+
+    if (
+        ! $user_id ||
+        ! $group_id ||
+        ! $subscription_id ||
+        ! $plan_id
+    ) {
+        return false;
+    }
+
+    // Fetch existing group entitlements.
+    $entitlements = get_user_meta(
+        $user_id,
+        '_gms_granted_by_groups',
+        true
+    );
+
+    // Ensure we have an array.
+    if ( ! is_array( $entitlements ) ) {
+        $entitlements = array();
+    }
+
+    // Create a unique entitlement key.
+    $entitlement_key = $group_id . ':' . $subscription_id . ':' . $plan_id;
+
+    // Add or update this entitlement.
+    $entitlements[ $entitlement_key ] = array(
+        'group_id'        => $group_id,
+        'subscription_id' => $subscription_id,
+        'plan_id'         => $plan_id,
+    );
+
+    // Save the updated entitlements.
+    return update_user_meta(
+        $user_id,
+        '_gms_granted_by_groups',
+        $entitlements
+    );
 }
