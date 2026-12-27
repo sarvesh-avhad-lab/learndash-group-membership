@@ -31,7 +31,8 @@ function sva_ms_get_group_leaders( $group_id ) { // to get group leader ids
     }
 
     // Fetch group administrators.
-    $group_leaders = learndash_get_groups_administrators( $group_id );
+	// returns array WordPress User Objects (WP_User).
+    $group_leaders = learndash_get_groups_administrators( $group_id );				
 
     // Return the administrators.
     return $group_leaders;
@@ -59,7 +60,7 @@ function sva_ms_get_group_leader_details( $group_id ) {
         // Get WordPress User ID.
         $user_id = $leader->ID;
 
-        // Fetch complete user information.
+        // Fetch complete user information. WP_User Object
         $user = get_userdata( $user_id );
 
         // Check whether user exists.
@@ -97,7 +98,8 @@ function sva_ms_get_group_students( $group_id ) {
         return array();
     }
 
-    // Fetch group user IDs.
+    // Fetch group user IDs. Array of user ids (integers)
+	// true = $bypass_transient for fasster data retrival.
     $student_ids = learndash_get_groups_user_ids( $group_id, true );
 
     // Make sure the result is an array.
@@ -125,7 +127,7 @@ function sva_ms_get_group_student_details( $group_id ) {
     // Loop through student IDs.
     foreach ( $student_ids as $student_id ) {
 
-        // Fetch WordPress user information.
+        // Fetch WordPress user information. WP_user object
         $user = get_userdata( $student_id );
 
         // Skip if user does not exist.
@@ -165,6 +167,7 @@ function sva_ms_get_user_memberships( $user_id ) {
     $memberships = wc_memberships_get_user_memberships( $user_id );
 
     // Return the memberships.
+	// WC_Memberships_User_Membership objects.
     return $memberships;
 }
 
@@ -183,6 +186,7 @@ function sva_ms_get_membership_subscription_id( $membership ) {
     $membership_id = $membership->get_id();
 
     // Fetch the associated Subscription ID.
+	// WooCommerce stores the Subscription ID with meta key _sybscription_id.
     $subscription_id = get_post_meta(
         $membership_id,
         '_subscription_id',
@@ -244,7 +248,7 @@ function sva_ms_get_subscription_items( $subscription_id ) {
 }
 
 /**
- * Get Membership Plan ID using Subscription Variation ID.
+ * Step 8 A: Get Membership Plan ID using Subscription Variation ID.
  */
 function sva_ms_get_plan_id_from_variation( $variation_id ) {
 
@@ -255,19 +259,95 @@ function sva_ms_get_plan_id_from_variation( $variation_id ) {
         return 0;
     }
 
-    // Map Subscription Variation IDs to Membership Plan IDs.
-    $membership_mapping = array(
-        1952 => 1851, // Premium
+    // Fetch Membership Plan ID from variation metadata.
+    $plan_id = get_post_meta(
+        $variation_id,
+        '_sva_membership_plan_id',
+        true
     );
 
-    // Check whether the variation exists in our mapping.
-    if ( ! isset( $membership_mapping[ $variation_id ] ) ) {
-        return 0;
+    // Return Membership Plan ID.
+    return absint( $plan_id );
+}
+
+/**
+ * 8 B: Add Membership Plan ID field to WooCommerce product variations.
+ *      Display a custom field in the WooCommerce variation editing screen.
+ */
+function sva_ms_add_membership_plan_variation_field( $loop, $variation_data, $variation ) {
+
+    woocommerce_wp_text_input(
+        array(
+            'id'            => '_sva_membership_plan_id[' . $loop . ']', // sent with the form -> name.
+            'name'          => '_sva_membership_plan_id[' . $loop . ']', // eg. "_sva_membership_plan_id[1]" for standard.
+            'value'         => get_post_meta(  // retrives previously saved membership plan id. OR '';
+                $variation->ID,
+                '_sva_membership_plan_id',
+                true
+            ),
+            'label'         => 'Membership Plan ID',
+            'desc_tip'      => true, // ? icon
+            'description'   => 'Enter the WooCommerce Membership Plan ID associated with this variation. Go to WooCommerce > Memberships',
+            'type'          => 'number', 
+            'custom_attributes' => array( // custom attribute for number.
+                'min'  => '1', 
+                'step' => '1',
+            ),
+        )
+    );
+}
+
+add_action(
+    'woocommerce_product_after_variable_attributes',
+    'sva_ms_add_membership_plan_variation_field',
+    10,
+    3
+);
+
+/**
+ *  8 C: Save Membership Plan ID for WooCommerce variations.
+ */
+function sva_ms_save_membership_plan_variation_field( $variation_id, $loop ) {
+
+    // Check user permission.
+    if ( ! current_user_can( 'edit_post', $variation_id ) ) {
+        return;
     }
 
-    // Return the corresponding Membership Plan ID.
-    return $membership_mapping[ $variation_id ];
+    // Check whether the field exists.
+    if ( ! isset( $_POST['_sva_membership_plan_id'][ $loop ] ) ) {
+        return;
+    }
+
+    // Sanitize Membership Plan ID.
+    $plan_id = absint(
+        wp_unslash( $_POST['_sva_membership_plan_id'][ $loop ] )
+    );
+
+    // Save Membership Plan ID.
+    if ( $plan_id ) {
+
+        update_post_meta(
+            $variation_id,
+            '_sva_membership_plan_id',
+            $plan_id
+        );
+
+    } else {
+
+        delete_post_meta(
+            $variation_id,
+            '_sva_membership_plan_id'
+        );
+    }
 }
+
+add_action( // WooCommerce triggers this hook separately for each variation being saved.
+    'woocommerce_save_product_variation',
+    'sva_ms_save_membership_plan_variation_field',
+    10,
+    2
+);
 
 /**
  * Get Membership Plan name using Plan ID.
@@ -301,10 +381,12 @@ function sva_ms_get_membership_plan_name( $plan_id ) {
 
 /**
  *  Step 9;  Handle a student being added to a LearnDash group.
- */
-/**
- * Step 12J: Automatically assign membership
- * when a student joins a LearnDash group.
+ *     Step 12J: Automatically assign membership
+ *     when a student joins a LearnDash group.
+ * 
+ *  Whenever a student is added to a LearnDash group, automatically find the
+ *  subscription associated with that group, identify the membership plan, 
+ *  and assign the membership to the student.
  */
 function sva_ms_handle_group_student_added( $user_id, $group_id ) {
 
@@ -322,6 +404,8 @@ function sva_ms_handle_group_student_added( $user_id, $group_id ) {
 
     // -----------------------------------------
     // STEP 2: Get Group Subscription Details.
+	// Its responsibility is to identify which subscription is associated with the LearnDash group.
+	// returns: $subscription object -> subscription_id, plan_id.
     // -----------------------------------------
 
     $subscription_details = sva_ms_get_group_subscription_details( $group_id );
@@ -340,15 +424,15 @@ function sva_ms_handle_group_student_added( $user_id, $group_id ) {
     // -----------------------------------------
     // STEP 3: Get Membership Plan ID.
     // -----------------------------------------
+	
+    $plan_id = absint( $subscription_details['plan_id'] ); // $plan_id: Determines which membership plan the student should receive.
 
-    $plan_id = absint( $subscription_details['plan_id'] );
-
-    $subscription_id = absint( $subscription_details['subscription_id'] );
+    $subscription_id = absint( $subscription_details['subscription_id'] );  // $subscription_id: Identifies which HR subscription is responsible for granting the membership.
 
     if ( ! $plan_id || ! $subscription_id ) {
         return;
     }
-
+	// Now I Know which membership plan to assign.
 
     // -----------------------------------------
     // STEP 4: Find or Create Student Membership.
@@ -374,7 +458,7 @@ function sva_ms_handle_group_student_added( $user_id, $group_id ) {
     // STEP 5: Get Membership Object.
     // -----------------------------------------
 
-    $membership = $result['membership'];
+    $membership = $result['membership']; 
 
     $action = $result['action'];
 
@@ -461,7 +545,7 @@ function sva_ms_get_or_create_student_membership( $user_id, $plan_id ) {
     $existing_membership = wc_memberships_get_user_membership(
         $user_id,
         $plan_id
-    );
+    ); // Returns: WC_Memberships_User_Membership object.
 
     // If a membership record exists, inspect it.
     if ( $existing_membership ) {
